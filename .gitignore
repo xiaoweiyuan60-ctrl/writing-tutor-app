@@ -1,0 +1,46 @@
+# Backend
+backend/node_modules/
+backend/.env
+backend/uploads/
+backend/*.log
+backend/logs/
+
+# Frontend
+frontend/.dart_tool/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/.packages
+frontend/.pub-cache/
+frontend/.pub/
+frontend/build/
+frontend/flutter_*.png
+frontend/linked_*.ds
+frontend/unlinked.ds
+frontend/unlinked_spec.ds
+frontend/.ios/
+frontend/.android/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Node (互动作文 web + server)
+server/node_modules/
+server/dist/
+server/uploads/
+server/.npm-cache/
+web-frontend/node_modules/
+web-frontend/dist/
+web-frontend/.vercel-home/
+web-frontend/.vercel-cache/
+web-frontend/.npm-cache-local/
+
+# Misc
+*.log
+.env
+.env.local
+.env.*.local

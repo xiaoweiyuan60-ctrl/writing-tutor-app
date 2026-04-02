@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互动作文学习工具 - API控制台</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 40px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 18px;
+            opacity: 0.9;
+        }
+        
+        .status {
+            display: flex;
+            justify-content: space-around;
+            padding: 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .status-item {
+            text-align: center;
+        }
+        
+        .status-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 10px;
+            font-size: 24px;
+        }
+        
+        .status-icon.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status-icon.pending {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .status-label {
+            font-size: 14px;
+            color: #6c757d;
+            margin-bottom: 5px;
+        }
+        
+        .status-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .content {
+            padding: 40px;
+        }
+        
+        .section {
+            margin-bottom: 40px;
+        }
+        
+        .section h2 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: #333;
+            border-left: 4px solid #667eea;
+            padding-left: 15px;
+        }
+        
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .info-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .info-card h3 {
+            font-size: 18px;
+            margin-bottom: 10px;
+            color: #667eea;
+        }
+        
+        .info-card p {
+            color: #666;
+            line-height: 1.6;
+        }
+        
+        .info-card code {
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: bold;
+            transition: all 0.3s;
+            border: none;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .btn:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+        }
+        
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+        
+        .api-endpoint {
+            background: #2d3748;
+            color: #fff;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 10px 0;
+            font-family: 'Courier New', monospace;
+            overflow-x: auto;
+        }
+        
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        
+        .method.get { background: #28a745; }
+        .method.post { background: #007bff; }
+        .method.put { background: #ffc107; }
+        .method.delete { background: #dc3545; }
+        
+        .footer {
+            text-align: center;
+            padding: 30px;
+            background: #f8f9fa;
+            border-top: 1px solid #dee2e6;
+            color: #6c757d;
+        }
+        
+        .accounts-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        
+        .accounts-table th,
+        .accounts-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .accounts-table th {
+            background: #f8f9fa;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .badge-admin {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .badge-student {
+            background: #28a745;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎓 互动作文学习工具</h1>
+            <p>后端服务运行正常 - API 控制台</p>
+        </div>
+        
+        <div class="status">
+            <div class="status-item">
+                <div class="status-icon success">✓</div>
+                <div class="status-label">服务状态</div>
+                <div class="status-value">运行中</div>
+            </div>
+            <div class="status-item">
+                <div class="status-icon success">📡</div>
+                <div class="status-label">API端口</div>
+                <div class="status-value">3000</div>
+            </div>
+            <div class="status-item">
+                <div class="status-icon pending">📱</div>
+                <div class="status-label">前端应用</div>
+                <div class="status-value">Flutter</div>
+            </div>
+        </div>
+        
+        <div class="content">
+            <!-- 快速开始 -->
+            <div class="section">
+                <h2>🚀 快速开始</h2>
+                <div class="info-grid">
+                    <div class="info-card">
+                        <h3>1️⃣ 创建演示数据</h3>
+                        <p>运行脚本自动创建测试账号和章节：</p>
+                        <p><code>./demo-setup.sh</code></p>
+                    </div>
+                    <div class="info-card">
+                        <h3>2️⃣ 启动前端应用</h3>
+                        <p>在新终端窗口运行：</p>
+                        <p><code>cd frontend && flutter run</code></p>
+                    </div>
+                    <div class="info-card">
+                        <h3>3️⃣ 登录使用</h3>
+                        <p>使用测试账号登录移动应用：</p>
+                        <p>用户名: <code>admin</code></p>
+                        <p>密码: <code>admin123</code></p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 测试账号 -->
+            <div class="section">
+                <h2>👥 测试账号</h2>
+                <table class="accounts-table">
+                    <thead>
+                        <tr>
+                            <th>类型</th>
+                            <th>用户名</th>
+                            <th>密码</th>
+                            <th>说明</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><span class="badge badge-admin">管理员</span></td>
+                            <td><code>admin</code></td>
+                            <td><code>admin123</code></td>
+                            <td>第一个注册的用户，拥有所有权限</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge badge-student">学生</span></td>
+                            <td><code>student1</code></td>
+                            <td><code>123456</code></td>
+                            <td>三年级学生（需运行 demo-setup.sh 创建）</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge badge-student">学生</span></td>
+                            <td><code>student2</code></td>
+                            <td><code>123456</code></td>
+                            <td>四年级学生（需运行 demo-setup.sh 创建）</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p style="margin-top: 15px; color: #666;">
+                    💡 <strong>兑换码：</strong> WELCOME2024 或 TEST123（通用兑换码，可解锁所有章节）
+                </p>
+            </div>
+            
+            <!-- API 端点 -->
+            <div class="section">
+                <h2>📡 主要 API 端点</h2>
+                
+                <h3 style="margin: 20px 0 10px; color: #666;">认证接口</h3>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span> /api/auth/register - 用户注册
+                </div>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span> /api/auth/login - 用户登录
+                </div>
+                <div class="api-endpoint">
+                    <span class="method get">GET</span> /api/auth/profile - 获取用户信息
+                </div>
+                
+                <h3 style="margin: 20px 0 10px; color: #666;">章节管理</h3>
+                <div class="api-endpoint">
+                    <span class="method get">GET</span> /api/chapters - 获取章节列表
+                </div>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span> /api/chapters - 创建章节（管理员）
+                </div>
+                
+                <h3 style="margin: 20px 0 10px; color: #666;">AI 服务</h3>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span> /api/ai/chat - AI 对话
+                </div>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span> /api/ai/feedback - 获取问题反馈
+                </div>
+            </div>
+            
+            <!-- 文档链接 -->
+            <div class="section">
+                <h2>📚 相关文档</h2>
+                <div style="margin-top: 20px;">
+                    <a href="/docs/API.md" class="btn" target="_blank">📖 API 文档</a>
+                    <a href="/docs/USER_GUIDE.md" class="btn" target="_blank">👤 用户手册</a>
+                    <a href="/docs/DEPLOYMENT.md" class="btn" target="_blank">🚀 部署指南</a>
+                    <a href="/README.md" class="btn btn-secondary" target="_blank">📄 项目说明</a>
+                </div>
+            </div>
+            
+            <!-- 项目信息 -->
+            <div class="section">
+                <h2>ℹ️ 项目信息</h2>
+                <div class="info-grid">
+                    <div class="info-card">
+                        <h3>后端技术栈</h3>
+                        <p>Node.js + Express + MongoDB</p>
+                        <p>JWT 认证 + OpenAI API</p>
+                    </div>
+                    <div class="info-card">
+                        <h3>前端技术栈</h3>
+                        <p>Flutter (跨平台移动框架)</p>
+                        <p>支持 Android 和 iOS</p>
+                    </div>
+                    <div class="info-card">
+                        <h3>项目位置</h3>
+                        <p><code>/Users/edy/writing-tutor-app</code></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="footer">
+            <p>互动作文学习工具 &copy; 2024</p>
+            <p style="margin-top: 10px; font-size: 14px;">
+                版本 1.0.0 | 开发模式
+            </p>
+        </div>
+    </div>
+    
+    <script>
+        // 动态检查服务状态
+        fetch('/health')
+            .then(res => res.json())
+            .then(data => {
+                console.log('服务健康检查:', data);
+            })
+            .catch(err => {
+                console.error('服务状态检查失败:', err);
+            });
+    </script>
+</body>
+</html>

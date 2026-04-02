@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "vercel": "^50.38.2"
+  },
+  "_npx": {
+    "packages": [
+      "vercel"
+    ]
+  }
+}

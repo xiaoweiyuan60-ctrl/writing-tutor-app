@@ -1,0 +1,17 @@
+# 部署后端到 Render：https://render.com
+# 手动新建 Web Service 时填写：
+#   Root Directory: server
+#   Build Command: npm install && npm run build
+#   Start Command: npm start
+# 环境变量在 Render「Environment」里按 server/.env.example 逐项添加（勿提交 .env 到 Git）
+
+services:
+  - type: web
+    name: writing-tutor-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
