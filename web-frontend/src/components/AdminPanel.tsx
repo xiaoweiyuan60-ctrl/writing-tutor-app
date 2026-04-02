@@ -1,5 +1,53 @@
 import { useState, useEffect } from 'react';
 import { chapterAPI, redeemCodeAPI, activityAPI } from '../services/api';
+import type { AiAnimationConfig, AnimationClip } from '../types';
+import { parseSrtContent } from '../utils/srt';
+
+const emptyAnimationConfig = (): AiAnimationConfig => ({
+  listening: [],
+  learningVideo: [],
+  generating: [],
+  speaking: [],
+  idle: [],
+});
+
+const AI_ANIMATION_SECTIONS: { key: keyof AiAnimationConfig; label: string; hint: string }[] = [
+  {
+    key: 'listening',
+    label: '用户语音输入时',
+    hint: '显示在录制/语音输入过程中，学习区视频会暂停',
+  },
+  {
+    key: 'learningVideo',
+    label: '学习区视频播放时',
+    hint: '主学习视频正在播放时的小窗动画（按事件自动切换，无需配时间戳）',
+  },
+  {
+    key: 'generating',
+    label: '生成回答与回答音频时',
+    hint: '问题回答页中，AI 正在生成文字或准备音频时',
+  },
+  {
+    key: 'speaking',
+    label: '朗读回答音频时',
+    hint: '教师语音播报过程中',
+  },
+  {
+    key: 'idle',
+    label: '画面静止时',
+    hint: '学习视频暂停且未在朗读/生成/录音时',
+  },
+];
+
+function makeClip(partial?: Partial<AnimationClip>): AnimationClip {
+  return {
+    id: partial?.id || crypto.randomUUID(),
+    url: partial?.url || '',
+    loop: partial?.loop !== false,
+    start: partial?.start,
+    end: partial?.end,
+  };
+}
 
 export default function AdminPanel({ onClose }: { onClose: () => void }) {
   const [activeTab, setActiveTab] = useState<'chapters' | 'codes' | 'users'>('chapters');
@@ -229,6 +277,20 @@ function ChapterManagement() {
 function ChapterForm({ chapter, onSave, onCancel }: any) {
   const [questionEvents, setQuestionEvents] = useState<any[]>(chapter?.questionEvents || []);
   const [scriptCues, setScriptCues] = useState<any[]>(chapter?.scriptCues || []);
+  const [aiAnimationConfig, setAiAnimationConfig] = useState<AiAnimationConfig>(() => {
+    const raw = chapter?.aiAnimationConfig;
+    if (raw && typeof raw === 'object') {
+      const base = emptyAnimationConfig();
+      (Object.keys(base) as (keyof AiAnimationConfig)[]).forEach((k) => {
+        const arr = raw[k];
+        base[k] = Array.isArray(arr)
+          ? arr.map((c: AnimationClip) => makeClip(c)).filter((c: AnimationClip) => c.url.trim())
+          : [];
+      });
+      return base;
+    }
+    return emptyAnimationConfig();
+  });
   const [formData, setFormData] = useState({
     grade: chapter?.grade || '三年级',
     semester: chapter?.semester || '上册',
@@ -239,17 +301,6 @@ function ChapterForm({ chapter, onSave, onCancel }: any) {
     ttsVoiceId: chapter?.ttsVoiceId || '',
     chatPrompt: chapter?.chatPrompt || '你是小雨老师，一位温柔有耐心的女老师。',
     feedbackPrompt: chapter?.feedbackPrompt || '请根据学生的回答给予鼓励性的反馈。',
-    aiAnimationConfig: JSON.stringify(
-      chapter?.aiAnimationConfig || {
-        listening: [],
-        learningVideo: [],
-        generating: [],
-        speaking: [],
-        idle: [],
-      },
-      null,
-      2
-    ),
   });
   const [saving, setSaving] = useState(false);
 
@@ -262,7 +313,7 @@ function ChapterForm({ chapter, onSave, onCancel }: any) {
         ...formData,
         questionEvents,
         scriptCues,
-        aiAnimationConfig: JSON.parse(formData.aiAnimationConfig || '{}'),
+        aiAnimationConfig,
       };
       if (chapter) {
         await chapterAPI.update(chapter.id, payload);
@@ -441,20 +492,59 @@ function ChapterForm({ chapter, onSave, onCancel }: any) {
         </div>
 
         <div className="border rounded-lg p-4">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <label className="block font-medium">视频文案时间轴（可视化）</label>
-            <button
-              type="button"
-              onClick={() =>
-                setScriptCues((prev) => [
-                  ...prev,
-                  { id: crypto.randomUUID(), start: 0, end: 0, text: '' },
-                ])
-              }
-              className="px-3 py-1 bg-green-100 text-green-700 rounded"
-            >
-              + 添加文案段
-            </button>
+            <div className="flex flex-wrap gap-2 items-center">
+              <label className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded cursor-pointer text-sm hover:bg-emerald-200">
+                导入 .srt 字幕
+                <input
+                  type="file"
+                  accept=".srt,text/plain"
+                  className="hidden"
+                  onChange={(e) => {
+                    const input = e.target;
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    void (async () => {
+                      try {
+                        const text = await file.text();
+                        const cues = parseSrtContent(text);
+                        if (!cues.length) {
+                          alert('未能从文件中解析出字幕条目，请检查 SRT 格式');
+                          return;
+                        }
+                        if (
+                          scriptCues.length > 0 &&
+                          !confirm(`将用字幕中的 ${cues.length} 条覆盖当前文案时间轴，确定吗？`)
+                        ) {
+                          input.value = '';
+                          return;
+                        }
+                        setScriptCues(cues);
+                        alert(`已导入 ${cues.length} 条字幕文案`);
+                      } catch (err) {
+                        console.error(err);
+                        alert('读取字幕文件失败');
+                      } finally {
+                        input.value = '';
+                      }
+                    })();
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setScriptCues((prev) => [
+                    ...prev,
+                    { id: crypto.randomUUID(), start: 0, end: 0, text: '' },
+                  ])
+                }
+                className="px-3 py-1 bg-green-100 text-green-700 rounded"
+              >
+                + 添加文案段
+              </button>
+            </div>
           </div>
           <div className="space-y-2">
             {scriptCues.map((item, index) => (
@@ -506,13 +596,78 @@ function ChapterForm({ chapter, onSave, onCancel }: any) {
           </div>
         </div>
 
-        <div>
-          <label className="block font-medium mb-2">AI动画配置(JSON)</label>
-          <textarea
-            value={formData.aiAnimationConfig}
-            onChange={(e) => setFormData({ ...formData, aiAnimationConfig: e.target.value })}
-            className="w-full px-4 py-2 border rounded-lg h-48 font-mono text-sm"
-          />
+        <div className="border rounded-lg p-4 space-y-6">
+          <div>
+            <label className="block font-medium mb-1">AI 动画配置（可视化）</label>
+            <p className="text-sm text-gray-500 mb-4">
+              按学习场景配置小窗动画视频地址；事件由系统自动切换，无需配置时间戳。每类可添加多条时默认播放第一条并循环。
+            </p>
+          </div>
+          {AI_ANIMATION_SECTIONS.map(({ key, label, hint }) => (
+            <div key={key} className="border-t border-gray-100 pt-4 first:border-t-0 first:pt-0">
+              <div className="mb-2">
+                <span className="font-medium text-gray-900">{label}</span>
+                <p className="text-xs text-gray-500 mt-0.5">{hint}</p>
+              </div>
+              <div className="space-y-2">
+                {(aiAnimationConfig[key] || []).map((clip, index) => (
+                  <div key={clip.id} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      type="url"
+                      value={clip.url}
+                      placeholder="视频 URL（mp4 等）"
+                      onChange={(e) =>
+                        setAiAnimationConfig((prev) => {
+                          const next = { ...prev, [key]: [...prev[key]] };
+                          next[key][index] = { ...next[key][index], url: e.target.value };
+                          return next;
+                        })
+                      }
+                      className="col-span-8 px-3 py-2 border rounded-lg text-sm"
+                    />
+                    <label className="col-span-2 flex items-center gap-2 text-sm text-gray-700 whitespace-nowrap">
+                      <input
+                        type="checkbox"
+                        checked={clip.loop !== false}
+                        onChange={(e) =>
+                          setAiAnimationConfig((prev) => {
+                            const next = { ...prev, [key]: [...prev[key]] };
+                            next[key][index] = { ...next[key][index], loop: e.target.checked };
+                            return next;
+                          })
+                        }
+                      />
+                      循环
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAiAnimationConfig((prev) => ({
+                          ...prev,
+                          [key]: prev[key].filter((_, i) => i !== index),
+                        }))
+                      }
+                      className="col-span-2 px-2 py-2 bg-red-100 text-red-700 rounded-lg text-sm"
+                    >
+                      删除
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAiAnimationConfig((prev) => ({
+                      ...prev,
+                      [key]: [...prev[key], makeClip()],
+                    }))
+                  }
+                  className="px-3 py-1 bg-indigo-100 text-indigo-800 rounded text-sm"
+                >
+                  + 添加该场景视频
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="flex gap-3">

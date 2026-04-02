@@ -1,7 +1,13 @@
 import { Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { readDatabase, updateDatabase } from '../utils/database';
-import { AiAnimationConfig, Chapter, QuestionEvent, ScriptCue } from '../models/types';
+import {
+  AiAnimationConfig,
+  AnimationClip,
+  Chapter,
+  QuestionEvent,
+  ScriptCue,
+} from '../models/types';
 import { AuthRequest } from '../middleware/auth';
 
 const defaultAnimationConfig = (): AiAnimationConfig => ({
@@ -11,6 +17,37 @@ const defaultAnimationConfig = (): AiAnimationConfig => ({
   speaking: [],
   idle: [],
 });
+
+const ANIM_KEYS: (keyof AiAnimationConfig)[] = [
+  'listening',
+  'learningVideo',
+  'generating',
+  'speaking',
+  'idle',
+];
+
+const normalizeAiAnimationConfig = (cfg: unknown): AiAnimationConfig => {
+  const base = defaultAnimationConfig();
+  if (!cfg || typeof cfg !== 'object') return base;
+  const o = cfg as Record<string, unknown>;
+  for (const key of ANIM_KEYS) {
+    const arr = o[key];
+    if (!Array.isArray(arr)) continue;
+    base[key] = arr
+      .map((item) => {
+        const raw = item as Partial<AnimationClip>;
+        return {
+          id: raw.id && String(raw.id).trim() ? String(raw.id) : uuidv4(),
+          url: String(raw.url || '').trim(),
+          loop: raw.loop !== false,
+          start: typeof raw.start === 'number' ? raw.start : undefined,
+          end: typeof raw.end === 'number' ? raw.end : undefined,
+        };
+      })
+      .filter((c) => c.url.length > 0);
+  }
+  return base;
+};
 
 const normalizeQuestionEvents = (events: unknown): QuestionEvent[] => {
   if (!Array.isArray(events)) {
@@ -104,7 +141,7 @@ export const createChapter = (req: AuthRequest, res: Response) => {
         timestampEvents: timestampEvents || [],
         questionEvents: normalizeQuestionEvents(questionEvents),
         scriptCues: normalizeScriptCues(scriptCues),
-        aiAnimationConfig: aiAnimationConfig || defaultAnimationConfig(),
+        aiAnimationConfig: normalizeAiAnimationConfig(aiAnimationConfig),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -136,7 +173,9 @@ export const updateChapter = (req: AuthRequest, res: Response) => {
         ...updates,
         questionEvents: normalizeQuestionEvents(updates.questionEvents ?? db.chapters[chapterIndex].questionEvents),
         scriptCues: normalizeScriptCues(updates.scriptCues ?? db.chapters[chapterIndex].scriptCues),
-        aiAnimationConfig: updates.aiAnimationConfig || db.chapters[chapterIndex].aiAnimationConfig || defaultAnimationConfig(),
+        aiAnimationConfig: normalizeAiAnimationConfig(
+          updates.aiAnimationConfig ?? db.chapters[chapterIndex].aiAnimationConfig ?? defaultAnimationConfig()
+        ),
         id, // 确保ID不被修改
         updatedAt: new Date().toISOString(),
       };

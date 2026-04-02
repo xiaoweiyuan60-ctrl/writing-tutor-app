@@ -27,6 +27,11 @@ export default function LearningScreen() {
   const recordTimeoutRef = useRef<number | null>(null);
   const triggeredQuestionsRef = useRef<Set<string>>(new Set());
   const sessionIdRef = useRef('');
+  const showChatDialogRef = useRef(false);
+  const isPlayingRef = useRef(false);
+
+  showChatDialogRef.current = showChatDialog;
+  isPlayingRef.current = isPlaying;
 
   useEffect(() => {
     if (!currentChapter) return;
@@ -48,6 +53,7 @@ export default function LearningScreen() {
 
     if (learningVideoRef.current) {
       void learningVideoRef.current.play();
+      isPlayingRef.current = true;
       setIsPlaying(true);
       setAiState('learningVideo');
     }
@@ -84,6 +90,7 @@ export default function LearningScreen() {
       if (pendingQuestion) {
         triggeredQuestionsRef.current.add(pendingQuestion.id);
         video.pause();
+        isPlayingRef.current = false;
         setIsPlaying(false);
         setAiState('idle');
         setDialogMode('question');
@@ -95,35 +102,79 @@ export default function LearningScreen() {
     return () => video.removeEventListener('timeupdate', onTimeUpdate);
   }, [currentChapter]);
 
-  const activeAnimationUrl = useMemo(() => {
-    if (!currentChapter) return '';
-
+  /** 按场景取第一条动画配置；事件由系统切换，不按时间轴匹配 */
+  const activeAnimation = useMemo(() => {
+    if (!currentChapter) return { url: '', loop: true };
     const clips = currentChapter.aiAnimationConfig?.[aiState] || [];
-    if (aiState === 'learningVideo') {
-      const inRange = clips.find((clip) => {
-        if (typeof clip.start !== 'number' || typeof clip.end !== 'number') return false;
-        return currentTimeSec >= clip.start && currentTimeSec <= clip.end;
-      });
-      if (inRange) return inRange.url;
-    }
-    return clips[0]?.url || '';
-  }, [aiState, currentChapter, currentTimeSec]);
+    const clip = clips[0];
+    return {
+      url: clip?.url?.trim() || '',
+      loop: clip?.loop !== false,
+    };
+  }, [aiState, currentChapter]);
 
   useEffect(() => {
-    if (!animationVideoRef.current || !activeAnimationUrl) return;
-    animationVideoRef.current.src = activeAnimationUrl;
-    animationVideoRef.current.loop = true;
-    void animationVideoRef.current.play();
-  }, [activeAnimationUrl]);
+    const el = animationVideoRef.current;
+    if (!el) return;
+    if (!activeAnimation.url) {
+      el.removeAttribute('src');
+      el.load();
+      return;
+    }
+    el.loop = activeAnimation.loop;
+    el.src = activeAnimation.url;
+    void el.play().catch(() => undefined);
+  }, [activeAnimation.url, activeAnimation.loop]);
+
+  const pauseLessonVideo = () => {
+    if (learningVideoRef.current && !learningVideoRef.current.paused) {
+      learningVideoRef.current.pause();
+    }
+    isPlayingRef.current = false;
+    setIsPlaying(false);
+  };
+
+  const applyStateAfterSpeech = () => {
+    if (showChatDialogRef.current) {
+      setAiState('idle');
+      return;
+    }
+    if (isPlayingRef.current) {
+      setAiState('learningVideo');
+    } else {
+      setAiState('idle');
+    }
+  };
+
+  const playSpeech = (text: string, onEnd?: () => void) => {
+    if (!('speechSynthesis' in window)) {
+      onEnd?.();
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* ignore */
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 0.95;
+    utterance.onend = () => onEnd?.();
+    utterance.onerror = () => onEnd?.();
+    window.speechSynthesis.speak(utterance);
+  };
 
   const handleTogglePlay = () => {
     if (!learningVideoRef.current) return;
+    if (showChatDialog) return;
 
     if (isPlaying) {
       learningVideoRef.current.pause();
+      isPlayingRef.current = false;
       setAiState('idle');
     } else {
       void learningVideoRef.current.play();
+      isPlayingRef.current = true;
       setAiState('learningVideo');
     }
     setIsPlaying(!isPlaying);
@@ -139,6 +190,7 @@ export default function LearningScreen() {
 
   const startRecording = async () => {
     try {
+      pauseLessonVideo();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       recorderRef.current = recorder;
@@ -163,7 +215,8 @@ export default function LearningScreen() {
       recordTimeoutRef.current = window.setTimeout(() => stopRecording(), 30000);
     } catch (error) {
       alert('麦克风权限未开启或浏览器不支持录音');
-      setAiState('idle');
+      setAiState(showChatDialog ? 'idle' : isPlaying ? 'learningVideo' : 'idle');
+      console.error(error);
     }
   };
 
@@ -179,14 +232,6 @@ export default function LearningScreen() {
     setMessages((prev) => [...prev, message]);
   };
 
-  const playSpeech = (text: string) => {
-    if (!('speechSynthesis' in window)) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'zh-CN';
-    utterance.rate = 0.95;
-    window.speechSynthesis.speak(utterance);
-  };
-
   const submitRecordedAudio = async () => {
     if (!currentChapter || recordChunksRef.current.length === 0) return;
     try {
@@ -195,7 +240,7 @@ export default function LearningScreen() {
       const sttResult = await assistantAPI.stt({ audioBase64 });
       const userText = String(sttResult.text || '').trim();
       if (!userText) {
-        setAiState('idle');
+        setAiState(showChatDialog ? 'idle' : isPlayingRef.current ? 'learningVideo' : 'idle');
         return;
       }
 
@@ -229,7 +274,6 @@ export default function LearningScreen() {
 
       const chunks: string[] = response.chunks || [response.answer || ''];
       for (const chunk of chunks) {
-        // 分段输出，单段不超过50字（后端已保证）
         // eslint-disable-next-line no-await-in-loop
         await new Promise((resolve) => window.setTimeout(resolve, 350));
         setMessages((prev) =>
@@ -238,24 +282,29 @@ export default function LearningScreen() {
           )
         );
       }
+
+      setIsAnswerLoading(false);
+      const answerText = response.answer || chunks.join('');
       setAiState('speaking');
-      playSpeech(response.answer || chunks.join(''));
       void assistantAPI
         .tts({
-          text: response.answer || chunks.join(''),
+          text: answerText,
           voiceId: currentChapter.ttsVoiceId,
         })
         .catch(() => undefined);
+
+      playSpeech(answerText, () => {
+        applyStateAfterSpeech();
+      });
+
       if (sessionId) {
         void activityAPI.recordInteraction(sessionId, 'chat', {
           tokenCost: response.tokenCost || 0,
         });
       }
-      setIsAnswerLoading(false);
-      setAiState(showChatDialog ? 'idle' : isPlaying ? 'learningVideo' : 'idle');
     } catch (error) {
       setIsAnswerLoading(false);
-      setAiState('idle');
+      setAiState(showChatDialogRef.current ? 'idle' : isPlayingRef.current ? 'learningVideo' : 'idle');
       alert('语音处理失败，请重试');
       console.error(error);
     } finally {
@@ -265,11 +314,11 @@ export default function LearningScreen() {
 
   const handleVoiceButton = async () => {
     if (!showChatDialog) {
-      learningVideoRef.current?.pause();
-      setIsPlaying(false);
+      pauseLessonVideo();
       setDialogMode('proactive');
       setDialogTitle('主动提问');
       setShowChatDialog(true);
+      setAiState('idle');
     }
     if (isRecording) {
       stopRecording();
@@ -279,10 +328,16 @@ export default function LearningScreen() {
   };
 
   const closeDialog = () => {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* ignore */
+    }
     setShowChatDialog(false);
     setDialogMode('proactive');
     if (learningVideoRef.current) {
       void learningVideoRef.current.play();
+      isPlayingRef.current = true;
       setIsPlaying(true);
       setAiState('learningVideo');
     }
@@ -308,12 +363,11 @@ export default function LearningScreen() {
             </div>
           )}
 
-          <div className="absolute right-4 bottom-4 w-[22%] max-w-[240px] aspect-square rounded-xl overflow-hidden bg-black/70 border border-white/20">
-            {activeAnimationUrl ? (
+          <div className="absolute right-4 bottom-4 w-[22%] max-w-[240px] aspect-square rounded-xl overflow-hidden bg-black/70 border border-white/20 pointer-events-none">
+            {activeAnimation.url ? (
               <video
                 ref={animationVideoRef}
                 className="w-full h-full object-cover"
-                loop
                 muted
                 playsInline
               />
@@ -323,22 +377,12 @@ export default function LearningScreen() {
               </div>
             )}
           </div>
-
-          <button
-            onClick={() => void handleVoiceButton()}
-            className={`absolute right-[24%] bottom-8 w-14 h-14 rounded-full shadow-lg text-white text-xl ${
-              isRecording ? 'bg-red-600 animate-pulse' : 'bg-blue-600'
-            }`}
-            title="语音输入（点击开始/结束）"
-          >
-            🎤
-          </button>
         </div>
       </div>
 
       <button
         onClick={() => setShowContactDialog(true)}
-        className="fixed left-6 bottom-6 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-lg flex items-center gap-2 transition-colors"
+        className="fixed left-6 bottom-6 z-40 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-lg flex items-center gap-2 transition-colors"
       >
         <span className="text-xl">📞</span>
         <span className="text-lg font-medium">联系老师</span>
@@ -346,13 +390,13 @@ export default function LearningScreen() {
 
       <button
         onClick={() => {
+          pauseLessonVideo();
           setDialogMode('proactive');
           setDialogTitle('主动提问');
           setShowChatDialog(true);
-          learningVideoRef.current?.pause();
-          setIsPlaying(false);
+          setAiState('idle');
         }}
-        className="fixed right-6 bottom-6 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg shadow-lg flex items-center gap-2 transition-colors"
+        className="fixed right-6 bottom-24 z-40 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg shadow-lg flex items-center gap-2 transition-colors"
       >
         <span className="text-xl">💬</span>
         <span className="text-lg font-medium">我要提问</span>
@@ -367,6 +411,18 @@ export default function LearningScreen() {
           onClose={closeDialog}
         />
       )}
+
+      {/* 语音按钮置于最上层，对话框打开仍可点击 */}
+      <button
+        onClick={() => void handleVoiceButton()}
+        className={`fixed right-[max(1.5rem,12vw)] bottom-[max(1.25rem,6vh)] z-[100] w-14 h-14 rounded-full shadow-lg text-white text-xl ${
+          isRecording ? 'bg-red-600 animate-pulse' : 'bg-blue-600 hover:bg-blue-500'
+        }`}
+        title="语音输入（点击开始/结束）"
+        type="button"
+      >
+        🎤
+      </button>
 
       {showContactDialog && currentChapter.contactImageUrl && (
         <ContactDialog

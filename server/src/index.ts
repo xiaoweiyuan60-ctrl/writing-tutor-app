@@ -49,6 +49,17 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', message: '服务器运行正常' });
 });
 
+// 根路径说明（避免打开 https://xxx.onrender.com 误以为服务异常）
+app.get('/', (req, res) => {
+  res.json({
+    name: '互动作文学习工具 API',
+    status: 'ok',
+    health: '/health',
+    api: '/api',
+    hint: '前端请访问 Vercel；本地址仅提供接口。',
+  });
+});
+
 // API路由
 app.use('/api/auth', authRoutes);
 app.use('/api/chapters', chapterRoutes);

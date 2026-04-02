@@ -24,7 +24,7 @@ export default function ChatDialog({ title, messages, isLoading, hintText, onClo
   }, [messages]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-40 flex items-center justify-center">
       <div className="absolute inset-0 bg-black bg-opacity-70 backdrop-blur-sm" />
 
       <div className="relative bg-white rounded-2xl w-full max-w-4xl h-[80vh] mx-4 shadow-2xl flex flex-col">
